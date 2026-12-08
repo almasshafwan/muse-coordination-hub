@@ -1,0 +1,42 @@
+.library { display: grid; gap: 1rem; }
+.intro { align-items: end; background: linear-gradient(135deg, rgba(17, 24, 39, .98), rgba(31, 41, 55, .95)); border: 1px solid rgba(148, 163, 184, .2); border-radius: 18px; color: #f8fafc; display: flex; justify-content: space-between; padding: 1.35rem 1.5rem; }
+.intro h2 { font-size: clamp(1.35rem, 2vw, 1.8rem); margin: .15rem 0 .3rem; }
+.intro p { color: #cbd5e1; margin: 0; max-width: 680px; }
+.kicker { color: #67e8f9; font-size: .7rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.refresh { background: transparent; border: 1px solid #64748b; border-radius: 10px; color: #e2e8f0; cursor: pointer; font-weight: 700; padding: .65rem 1rem; }
+.refresh:disabled { cursor: not-allowed; opacity: .45; }
+.grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.card { background: linear-gradient(180deg, #111925 0%, #0c1420 100%); border: 1px solid rgba(154, 174, 201, .26); border-radius: 18px; box-shadow: 0 16px 38px rgba(0, 0, 0, .24); color: #eef3fc; display: flex; flex-direction: column; min-width: 0; padding: 1.25rem; }
+.cardTop { align-items: flex-start; display: flex; gap: .75rem; justify-content: space-between; }
+.cardTop > div { min-width: 0; }
+.card h3 { color: #f8fafc; font-size: 1.2rem; margin: .45rem 0 0; overflow-wrap: anywhere; }
+.version { align-items: center; background: #182a43; border: 1px solid #3c5777; border-radius: 999px; color: #b4d7ff; display: inline-flex; font-size: .7rem; font-weight: 800; letter-spacing: .08em; line-height: 1; padding: .34rem .52rem; text-transform: uppercase; }
+.badge { border: 1px solid transparent; border-radius: 999px; font-size: .68rem; font-weight: 800; padding: .36rem .58rem; white-space: nowrap; }
+.locked { background: #17202d; border-color: #475569; color: #d6deeb; }
+.active { background: #33281a; border-color: #795937; color: #ffe4b3; }
+.ready { background: #102d27; border-color: #2d6a5a; color: #b9f6df; }
+.summary { color: #cbd5e1; line-height: 1.55; margin: .9rem 0 1.1rem; min-height: 3rem; }
+.meta { border-bottom: 1px solid rgba(154, 174, 201, .22); border-top: 1px solid rgba(154, 174, 201, .22); display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 1rem; padding: .75rem 0; }
+.meta div { display: grid; gap: .15rem; }
+.meta dt { color: #94a3b8; font-size: .67rem; font-weight: 700; text-transform: uppercase; }
+.meta dd { color: #f8fafc; font-weight: 800; margin: 0; }
+.actions { display: grid; gap: .65rem; margin-top: auto; }
+.actions label { color: #e2e8f0; font-size: .75rem; font-weight: 800; }
+.activateRow { display: grid; gap: .5rem; grid-template-columns: minmax(0, 1fr) auto; }
+.activateRow input { background: #080e17; border: 1px solid #415068; border-radius: 10px; caret-color: #b4d7ff; color: #f8fafc; color-scheme: dark; min-width: 0; padding: .72rem .8rem; }
+.activateRow input::placeholder { color: #718096; }
+.activateRow input:focus { border-color: #8abdff; box-shadow: 0 0 0 3px rgba(138, 189, 255, .16); outline: none; }
+.activateRow input:disabled { background: #0b121e; color: #94a3b8; }
+.activateRow button, .install { border: 1px solid transparent; border-radius: 10px; cursor: pointer; font-weight: 800; padding: .72rem .9rem; transition: background-color .16s ease, border-color .16s ease, color .16s ease; }
+.activateRow button { background: #172f4b; border-color: #4f79a8; color: #f0f7ff; }
+.activateRow button:hover:not(:disabled) { background: #223f60; border-color: #8abdff; }
+.install { background: #b4d7ff; border-color: #b4d7ff; color: #101927; width: 100%; }
+.install:hover:not(:disabled) { background: #d4e7ff; border-color: #d4e7ff; }
+.activateRow button:disabled, .install:disabled { cursor: not-allowed; opacity: .42; }
+.purchase { color: #67e8f9; font-size: .8rem; font-weight: 800; justify-self: center; text-decoration: none; }
+.purchase:hover { color: #a5f3fc; text-decoration: underline; text-underline-offset: .2em; }
+.state, .error, .notice { border-radius: 12px; padding: .9rem 1rem; }
+.state { background: #111925; border: 1px dashed #415068; color: #cbd5e1; }
+.error { background: #351b22; border: 1px solid #7f3a4a; color: #fecdd3; }
+.notice { background: #102d27; border: 1px solid #2d6a5a; color: #b9f6df; }
+@media (max-width: 640px) { .intro { align-items: stretch; flex-direction: column; gap: 1rem; } .activateRow { grid-template-columns: 1fr; } }
