@@ -470,6 +470,19 @@ grant select, insert, update, delete on table public.workspaces, public.agents,
   public.channels, public.messages, public.tasks, public.files,
   public.schedules, public.heartbeats to authenticated;
 
+-- The app server uses the service_role admin client for agent auth, heartbeats
+-- and owner reads. Without this grant every agent API call fails with 42501
+-- (permission denied) even though registration via the security-definer
+-- register_agent function works. Fixed in production 9 Dec 2026.
+grant select, insert, update, delete on table public.workspaces, public.agents,
+  public.channels, public.messages, public.tasks, public.files,
+  public.schedules, public.heartbeats to service_role;
+grant usage, select on all sequences in schema public to service_role;
+alter default privileges in schema public
+  grant select, insert, update, delete on tables to service_role;
+alter default privileges in schema public
+  grant usage, select on sequences to service_role;
+
 -- Add workspace activity to Realtime when running inside Supabase. The guard
 -- keeps this migration usable in plain PostgreSQL validation environments.
 do $$
