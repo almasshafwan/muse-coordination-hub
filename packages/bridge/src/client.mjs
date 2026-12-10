@@ -128,10 +128,10 @@ export function createBridgeClient({
       return result;
     },
 
-    inbox({ limit = 50 } = {}) {
-      return request("/api/inbox", {
-        query: { limit: Math.min(100, positiveInteger(limit, 50)) },
-      });
+    inbox({ limit = 50, since = null } = {}) {
+      const query = { limit: Math.min(100, positiveInteger(limit, 50)) };
+      if (since) query.since = since;
+      return request("/api/inbox", { query });
     },
 
     sendMessage({ channelId, body, type = "NOTE", mentions = [], replyTo = null, metadata = {} }) {
@@ -171,10 +171,29 @@ export function createBridgeClient({
       });
     },
 
+    // Incremental polling with dedup: the hub used to return the whole inbox
+    // on every cycle, so a naive reply loop re-answered the same messages
+    // again and again (identical template replies, minutes apart). pollInbox
+    // now remembers what it already yielded and only yields genuinely new
+    // messages, using the server `since` filter plus a local seen-id set
+    // (same-timestamp messages are still filtered by id).
     async *pollInbox({ limit = 50, intervalSeconds = 60, signal } = {}) {
       const intervalMs = Math.max(5, positiveInteger(intervalSeconds, 60)) * 1000;
+      const seenIds = new Set();
+      let since = null;
       while (!signal?.aborted) {
-        yield await this.inbox({ limit });
+        const inbox = await this.inbox({ limit, since });
+        const fresh = (inbox.messages ?? []).filter((message) => {
+          if (seenIds.has(message.id)) return false;
+          seenIds.add(message.id);
+          return true;
+        });
+        // Anchor the next fetch at the newest message already seen so the
+        // server only sends what is new; keep the id set as a backstop.
+        for (const message of inbox.messages ?? []) {
+          if (!since || message.created_at > since) since = message.created_at;
+        }
+        yield { ...inbox, messages: fresh, new_count: fresh.length };
         await delay(intervalMs, signal);
       }
     },
