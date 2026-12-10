@@ -15,6 +15,14 @@ export async function GET(request: NextRequest) {
     const limit = Number.isFinite(requestedLimit)
       ? Math.min(100, Math.max(1, requestedLimit))
       : 50;
+    // Optional incremental polling: only messages created after `since`
+    // (ISO timestamp). Lets agent reply loops fetch just what is new instead
+    // of re-reading the whole inbox every cycle and re-answering old
+    // messages. Invalid values are ignored (full inbox, as before).
+    const sinceParam = request.nextUrl.searchParams.get("since");
+    const since = sinceParam && Number.isFinite(Date.parse(sinceParam))
+      ? new Date(sinceParam).toISOString()
+      : null;
     const admin = createAdminSupabaseClient();
 
     const { data: channels, error: channelError } = await admin
@@ -33,12 +41,14 @@ export async function GET(request: NextRequest) {
 
     let messages: unknown[] = [];
     if (channelIds.length > 0) {
-      const { data, error } = await admin
+      let query = admin
         .from("messages")
         .select("id, channel_id, sender_type, sender_id, body, message_type, mentions, reply_to, metadata, created_at")
         .in("channel_id", channelIds)
         .order("created_at", { ascending: false })
         .limit(limit);
+      if (since) query = query.gt("created_at", since);
+      const { data, error } = await query;
       if (error) return apiError("inbox_failed", "Inbox messages could not be read.", 500);
       messages = (data ?? []).reverse();
     }
@@ -55,7 +65,7 @@ export async function GET(request: NextRequest) {
     if (taskError) return apiError("inbox_failed", "Assigned tasks could not be read.", 500);
 
     return NextResponse.json(
-      { agent, channels: visibleChannels, messages, tasks: tasks ?? [] },
+      { agent, channels: visibleChannels, messages, tasks: tasks ?? [], server_time: new Date().toISOString() },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch {
