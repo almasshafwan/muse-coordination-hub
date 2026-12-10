@@ -150,6 +150,17 @@ export function OwnerDashboard({
   const [messageBody, setMessageBody] = useState("");
   const [messageType, setMessageType] = useState<Message["message_type"]>("NOTE");
   const [mentionIds, setMentionIds] = useState<string[]>([]);
+  // Threaded reply: id of the message being answered (null = new message).
+  const [replyToId, setReplyToId] = useState<string | null>(null);
+  // Per-channel last-read timestamps (ms) so unread counts survive reloads.
+  const [lastRead, setLastRead] = useState<Record<string, number>>({});
+  useEffect(() => {
+    try {
+      setLastRead(JSON.parse(window.localStorage.getItem("muse-hub-last-read-v1") ?? "{}") as Record<string, number>);
+    } catch {
+      // Corrupt local read state: start fresh, unread counts rebuild.
+    }
+  }, []);
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
   const [now, setNow] = useState(0);
@@ -192,6 +203,54 @@ export function OwnerDashboard({
     [agents],
   );
 
+  // Unread counts: messages in a channel newer than the last time the owner
+  // opened it (own messages never count as unread).
+  const unreadByChannel = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const message of messages) {
+      if (message.sender_type === "owner") continue;
+      const readAt = lastRead[message.channel_id] ?? 0;
+      if (Date.parse(message.created_at) > readAt) {
+        counts[message.channel_id] = (counts[message.channel_id] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [messages, lastRead]);
+  const totalUnread = useMemo(
+    () => Object.values(unreadByChannel).reduce((sum, count) => sum + count, 0),
+    [unreadByChannel],
+  );
+
+  // Mentions that are still waiting for a reply: a message that mentions an
+  // agent, where that agent has not posted any message with reply_to pointing
+  // at it. This is the owner's at-a-glance view of "who asked what and who
+  // has not answered" — the exact gap Dugong kept falling into.
+  const unansweredMentions = useMemo(() => {
+    const out: Array<{ message: Message; waitingFor: Agent[] }> = [];
+    for (const message of messages) {
+      if (!message.mentions?.length) continue;
+      const waitingFor = message.mentions
+        .map((id) => agents.find((agent) => agent.id === id))
+        .filter((agent): agent is Agent => agent !== undefined && agent.status !== "revoked")
+        .filter((agent) => !messages.some(
+          (reply) => reply.reply_to === message.id && reply.sender_id === agent.id,
+        ));
+      if (!waitingFor.length) continue;
+      out.push({ message, waitingFor });
+    }
+    return out.sort((a, b) => Date.parse(b.message.created_at) - Date.parse(a.message.created_at));
+  }, [messages, agents]);
+
+  const messagesById = useMemo(
+    () => new Map(messages.map((message) => [message.id, message])),
+    [messages],
+  );
+  const replyToMessage = replyToId ? messagesById.get(replyToId) ?? null : null;
+  const unansweredIds = useMemo(
+    () => new Set(unansweredMentions.map((item) => item.message.id)),
+    [unansweredMentions],
+  );
+
   const refresh = useCallback(async () => {
     const id = workspace.id;
     const [agentsResult, channelsResult, messagesResult, tasksResult, filesResult] = await Promise.all([
@@ -231,6 +290,23 @@ export function OwnerDashboard({
     messageEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [selectedMessages.length, selectedChannelId]);
 
+  // Opening a channel marks it read; new arrivals in the open channel are
+  // read immediately too. Persisted so counts survive reloads.
+  useEffect(() => {
+    if (!selectedChannelId) return;
+    const stamp = Date.now();
+    setLastRead((current) => {
+      if (current[selectedChannelId] && current[selectedChannelId] >= stamp - 1000) return current;
+      const next = { ...current, [selectedChannelId]: stamp };
+      try {
+        window.localStorage.setItem("muse-hub-last-read-v1", JSON.stringify(next));
+      } catch {
+        // Storage unavailable: counts just reset next visit.
+      }
+      return next;
+    });
+  }, [selectedChannelId, selectedMessages.length]);
+
   useEffect(() => {
     if (selectedChannelId && channels.some((channel) => channel.id === selectedChannelId)) return;
     const fallback = channels.find((channel) => channel.channel_type === "group");
@@ -260,6 +336,7 @@ export function OwnerDashboard({
         body,
         message_type: messageType,
         mentions: mentionIds,
+        reply_to: replyToId,
       })
       .select("id, workspace_id, channel_id, sender_type, sender_id, body, message_type, mentions, reply_to, metadata, created_at")
       .single();
@@ -271,6 +348,7 @@ export function OwnerDashboard({
     setMessages((current) => current.some((message) => message.id === data.id) ? current : [...current, data as Message]);
     setMessageBody("");
     setMentionIds([]);
+    setReplyToId(null);
   }
 
   function addMention(agentId: string) {
@@ -432,6 +510,7 @@ export function OwnerDashboard({
         pendingCount={tasks.filter((task) => task.status === "PENDING").length}
         queuedTransfers={queuedCount}
         realtimeState={realtimeState}
+        unreadCount={totalUnread}
         userEmail={user.email}
         views={{
           overview: (
@@ -439,6 +518,7 @@ export function OwnerDashboard({
               agents={agents}
               files={files}
               messages={messages}
+              onOpenChannel={(channelId) => { setSelectedChannelId(channelId); setActiveView("comms"); }}
               onPreview={enqueue}
               onSelectAgent={(agent) => setSelectedAgentId(agent.id)}
               queuedCount={queuedCount}
@@ -446,6 +526,7 @@ export function OwnerDashboard({
               selectedAgentId={selectedAgentId}
               tasks={tasks}
               transfers={transfers}
+              unansweredMentions={unansweredMentions}
             />
           ),
           fleet: (
@@ -453,10 +534,12 @@ export function OwnerDashboard({
               agentLimit={workspace.agent_limit}
               agents={agents}
               busy={busy}
+              messages={messages}
               now={now}
               onInvite={() => { setInviteKey(""); setInviteOpen(true); }}
               onOpenDm={(agent) => { void openDm(agent); setActiveView("comms"); }}
               onRevoke={(agent) => void revokeAgent(agent)}
+              unansweredMentions={unansweredMentions}
             />
           ),
           comms: (
@@ -468,15 +551,22 @@ export function OwnerDashboard({
               messageBody={messageBody}
               messageEndRef={messageEndRef}
               messageType={messageType}
+              messagesById={messagesById}
+              now={now}
               onAddMention={addMention}
               onMessageBodyChange={setMessageBody}
               onMessageTypeChange={setMessageType}
               onOpenDm={(agent) => void openDm(agent)}
               onRemoveMention={(id) => setMentionIds((current) => current.filter((item) => item !== id))}
+              onReplyTo={setReplyToId}
               onSelectChannel={setSelectedChannelId}
               onSendMessage={sendMessage}
+              replyToId={replyToId}
+              replyToMessage={replyToMessage}
               selectedChannelId={selectedChannelId}
               selectedMessages={selectedMessages}
+              unansweredIds={unansweredIds}
+              unreadByChannel={unreadByChannel}
             />
           ),
           pipeline: <PipelineView agents={agents} files={files} onNewTask={openTaskModal} tasks={tasks} workspaceId={workspace.id} />,
