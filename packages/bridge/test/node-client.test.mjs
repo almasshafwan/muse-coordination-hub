@@ -80,3 +80,56 @@ test("authenticated operations cover heartbeat, inbox, ACK lock, and completion"
     assert.equal(call.init.headers.Authorization, "Bearer agent-secret");
   }
 });
+
+test("pollInbox yields only new messages and anchors the next fetch with since", async () => {
+  // Regression: before this fix pollInbox re-yielded the whole inbox every
+  // cycle, so a naive reply loop re-answered the same messages with an
+  // identical template (Dugong, 10 Des 2026).
+  const snapshots = [
+    { messages: [
+      { id: "m1", created_at: "2026-12-10T10:00:00.000Z" },
+      { id: "m2", created_at: "2026-12-10T10:01:00.000Z" },
+    ], tasks: [] },
+    { messages: [
+      { id: "m1", created_at: "2026-12-10T10:00:00.000Z" },
+      { id: "m2", created_at: "2026-12-10T10:01:00.000Z" },
+      { id: "m3", created_at: "2026-12-10T10:02:00.000Z" },
+    ], tasks: [] },
+    { messages: [
+      { id: "m1", created_at: "2026-12-10T10:00:00.000Z" },
+      { id: "m2", created_at: "2026-12-10T10:01:00.000Z" },
+      { id: "m3", created_at: "2026-12-10T10:02:00.000Z" },
+    ], tasks: [] },
+  ];
+  let call = 0;
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    const snap = snapshots[Math.min(call++, snapshots.length - 1)];
+    return { ok: true, status: 200, text: async () => JSON.stringify(snap) };
+  };
+  const client = createBridgeClient({ baseUrl: "https://hub.example", agentKey: "k", fetchImpl });
+  const gen = client.pollInbox({ intervalSeconds: 5 });
+  const first = await gen.next();
+  assert.deepEqual(first.value.messages.map((m) => m.id), ["m1", "m2"]);
+  assert.equal(first.value.new_count, 2);
+  const second = await gen.next();
+  assert.deepEqual(second.value.messages.map((m) => m.id), ["m3"]);
+  assert.equal(second.value.new_count, 1);
+  assert.ok(calls[1].includes("since="), "second poll must send since");
+  const third = await gen.next();
+  assert.deepEqual(third.value.messages, []);
+  assert.equal(third.value.new_count, 0);
+  await gen.return();
+});
+
+test("inbox forwards the since filter to the server", async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ messages: [], tasks: [] }) };
+  };
+  const client = createBridgeClient({ baseUrl: "https://hub.example", agentKey: "k", fetchImpl });
+  await client.inbox({ since: "2026-12-10T10:00:00.000Z" });
+  assert.ok(calls[0].includes("since=2026-12-10T10%3A00%3A00.000Z"));
+});
