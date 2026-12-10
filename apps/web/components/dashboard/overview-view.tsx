@@ -13,8 +13,10 @@ type OverviewViewProps = {
   queuedCount: number;
   realtimeState: "connecting" | "live" | "degraded";
   selectedAgentId: string | null;
+  unansweredMentions: Array<{ message: Message; waitingFor: Agent[] }>;
   onSelectAgent: (agent: Agent) => void;
   onPreview: (event: VisualTransferEvent) => void;
+  onOpenChannel: (channelId: string) => void;
 };
 
 function ActivityStream({ messages, tasks, files, agents }: Pick<OverviewViewProps, "messages" | "tasks" | "files" | "agents">) {
@@ -48,6 +50,12 @@ export function OverviewView(props: OverviewViewProps) {
     <div className="space-y-5 min-w-0" data-view="overview">
       <section className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Overview telemetry">{metrics.map(([label, value, hint]) => <article className="metric-card min-w-0" key={label}><p className="text-xs text-slate-500">{label}</p><p className="mt-3 text-2xl font-semibold tracking-tight text-slate-100">{value}</p><p className="mt-1 text-[11px] text-slate-600">{hint}</p></article>)}</section>
       <NetworkCanvas agents={props.agents} transfers={props.transfers} queuedCount={props.queuedCount} realtimeState={props.realtimeState} selectedAgentId={props.selectedAgentId} onSelectAgent={props.onSelectAgent} onPreview={props.onPreview} />
+      {props.unansweredMentions.length ? (
+        <section className="panel min-w-0 border-amber-300/20" aria-labelledby="needs-reply-title">
+          <div className="flex min-w-0 items-start justify-between"><div><h2 id="needs-reply-title" className="text-sm font-semibold text-slate-100">Perlu dibalas</h2><p className="mt-1 text-xs text-slate-500">Pesan yang menyebut agen tapi belum dijawab berutas — klik untuk membuka percakapannya</p></div><span className="count-pill">{props.unansweredMentions.length}</span></div>
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">{props.unansweredMentions.slice(0, 6).map((item) => <button className="task-card min-w-0 text-left transition hover:border-amber-300/30" key={item.message.id} onClick={() => props.onOpenChannel(item.message.channel_id)} type="button"><span className="text-[9px] font-semibold text-amber-300">MENUNGGU {item.waitingFor.map((agent) => agent.display_name).join(", ")}</span><p className="mt-1 line-clamp-2 text-xs font-medium leading-5 text-slate-200">{item.message.body}</p><p className="mt-1 text-[10px] text-slate-600">{new Date(item.message.created_at).toISOString().slice(0, 16).replace("T", " ")} UTC · {props.agents.find((agent) => agent.id === item.message.sender_id)?.display_name ?? item.message.sender_type}</p></button>)}</div>
+        </section>
+      ) : null}
       <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">
         <section className="panel min-w-0"><div className="flex min-w-0 items-start justify-between"><div><h2 className="text-sm font-semibold text-slate-100">Needs attention</h2><p className="mt-1 text-xs text-slate-500">Work waiting on an acknowledgement or decision</p></div><span className="count-pill">{attention.length}</span></div><div className="mt-4 grid gap-2 sm:grid-cols-2">{attention.slice(0, 8).map((task) => <article className="task-card min-w-0" key={task.id}><span className="text-[9px] font-semibold text-amber-300">{task.status}</span><p className="mt-1 text-xs font-medium text-slate-200">{task.title}</p>{task.blocked_reason ? <p className="mt-1 text-[10px] text-rose-300/80">{task.blocked_reason}</p> : null}</article>)}{!attention.length ? <p className="text-xs text-slate-600">All clear.</p> : null}</div></section>
         <ActivityStream messages={props.messages} tasks={props.tasks} files={props.files} agents={props.agents} />
