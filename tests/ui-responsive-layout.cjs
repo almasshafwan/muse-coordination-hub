@@ -73,13 +73,20 @@ function dataFor(mode) {
 }
 function shell(view, data) {
   const common = { agents: data.agents, tasks: data.tasks, files: data.files };
+  const unanswered = data.messages.length && data.agents.length
+    ? [{ message: data.messages[0], waitingFor: [data.agents[0]] }]
+    : [];
   const views = {
     overview: h(OverviewView, { ...common, messages: data.messages, transfers: [], queuedCount: 0,
-      realtimeState: 'live', selectedAgentId: null, onSelectAgent: noop, onPreview: noop }),
-    fleet: h(FleetView, { agents: data.agents, agentLimit: 10, now: Date.parse(stamp), busy: '', onInvite: noop, onRevoke: noop, onOpenDm: noop }),
+      realtimeState: 'live', selectedAgentId: null, onSelectAgent: noop, onPreview: noop,
+      unansweredMentions: unanswered, onOpenChannel: noop }),
+    fleet: h(FleetView, { agents: data.agents, agentLimit: 10, now: Date.parse(stamp), busy: '', messages: data.messages, unansweredMentions: unanswered, onInvite: noop, onRevoke: noop, onOpenDm: noop }),
     comms: h(CommsView, { agents: data.agents, channels: data.channels, selectedChannelId: data.channels[0].id,
       selectedMessages: data.messages, messageBody: '', messageType: 'NOTE', mentionIds: data.agents.slice(0, 2).map(a => a.id),
-      messageEndRef: { current: null }, busy: '', onSelectChannel: noop, onOpenDm: noop,
+      messageEndRef: { current: null }, busy: '', now: Date.parse(stamp), unreadByChannel: {}, replyToId: data.messages[0]?.id ?? null,
+      replyToMessage: data.messages[0] ?? null, messagesById: new Map(data.messages.map((m) => [m.id, m])),
+      unansweredIds: new Set(unanswered.map((item) => item.message.id)),
+      onSelectChannel: noop, onOpenDm: noop, onReplyTo: noop,
       onMessageBodyChange: noop, onMessageTypeChange: noop, onAddMention: noop, onRemoveMention: noop, onSendMessage: noop }),
     pipeline: h(PipelineView, { ...common, workspaceId, onNewTask: noop }),
     vault: h(VaultView, { files: data.files, agents: data.agents, workspaceId }),
