@@ -21,6 +21,7 @@ type CommandCenterShellProps = {
   latestHeartbeat: string;
   realtimeState: "connecting" | "live" | "degraded";
   queuedTransfers: number;
+  unreadCount?: number;
   notice: string;
   onDismissNotice: () => void;
   onInvite: () => void;
@@ -50,6 +51,7 @@ export function CommandCenterShell({
   latestHeartbeat,
   realtimeState,
   queuedTransfers,
+  unreadCount = 0,
   notice,
   onDismissNotice,
   onInvite,
@@ -84,6 +86,7 @@ export function CommandCenterShell({
             >
               <span aria-hidden="true" className="command-nav-glyph">{item.glyph}</span>
               <span><strong>{item.label}</strong><small>{item.hint}</small></span>
+              {item.id === "comms" && unreadCount > 0 ? <span className="ml-auto shrink-0 rounded-full bg-amber-300 px-1.5 py-0.5 text-[9px] font-bold text-black">{unreadCount > 99 ? "99+" : unreadCount}</span> : null}
             </button>
           ))}
         </nav>
@@ -130,7 +133,7 @@ export function CommandCenterShell({
       <nav aria-label="Mobile command center categories" className="mobile-command-bar">
         {NAV.map((item) => (
           <button aria-current={activeView === item.id ? "page" : undefined} className={activeView === item.id ? "mobile-command-active" : ""} key={item.id} onClick={() => onViewChange(item.id)} type="button">
-            <span aria-hidden="true">{item.glyph}</span><small>{item.label}</small>
+            <span aria-hidden="true">{item.glyph}{item.id === "comms" && unreadCount > 0 ? <span className="ml-1 rounded-full bg-amber-300 px-1 text-[8px] font-bold text-black">{unreadCount > 99 ? "99+" : unreadCount}</span> : null}</span><small>{item.label}</small>
           </button>
         ))}
       </nav>
