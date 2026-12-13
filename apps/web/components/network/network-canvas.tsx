@@ -34,12 +34,17 @@ function eventSummary(event: SceneTransfer) {
   return `LIVE ${event.kind === "chat" ? "message" : event.kind === "file" ? "handoff" : event.kind} · ${event.label}`;
 }
 
+/** Real workspace activity only: simulated/presence events never count. */
+export function isRealActivity(event: SceneTransfer): boolean {
+  if (event.id.startsWith("preview:") || /^(presence|heartbeats|agents|channels):/.test(event.id)) return false;
+  return Number.isFinite(event.createdAt) && event.createdAt > 0 && event.createdAt <= 8.64e15;
+}
+
 /** History remains inspectable but simulated/presence events never replace real activity. */
 export function latestActivityFromHistory(events: readonly SceneTransfer[]): SceneTransfer | undefined {
   let latest: SceneTransfer | undefined;
   for (const event of events) {
-    if (event.id.startsWith("preview:") || /^(presence|heartbeats|agents|channels):/.test(event.id)) continue;
-    if (!Number.isFinite(event.createdAt) || event.createdAt <= 0 || event.createdAt > 8.64e15) continue;
+    if (!isRealActivity(event)) continue;
     if (!latest || event.createdAt >= latest.createdAt) latest = event;
   }
   return latest;
@@ -73,6 +78,7 @@ export function NetworkCanvas({ agents, transfers, queuedCount, realtimeState, s
   const bubbleEvents = useRef(new Map<string, Bubble>());
   const propsRef = useRef({ activeAgents, transfers, selectedAgentId, onSelectAgent });
   propsRef.current = { activeAgents, transfers, selectedAgentId, onSelectAgent };
+  const recentEventCount = useMemo(() => (transfers as readonly SceneTransfer[]).filter(isRealActivity).length, [transfers]);
   const latest = useMemo(() => latestActivityFromHistory(transfers as readonly SceneTransfer[]), [transfers]);
   const latestTimestamp = useMemo(() => latest ? new Date(latest.createdAt).toISOString() : "", [latest]);
   const latestCue = latest ? moduleRef.current?.classifyVisualEvent(latest).cue ?? latest.kind : null;
@@ -260,7 +266,7 @@ export function NetworkCanvas({ agents, transfers, queuedCount, realtimeState, s
         </div>
         <div className="network-telemetry" aria-label="Network telemetry">
           <span><strong>{activeAgents.length}</strong> sentinels</span>
-          <span><strong>{transfers.length}</strong> recent events</span>
+          <span><strong>{recentEventCount}</strong> recent event{recentEventCount === 1 ? "" : "s"}</span>
           <span><strong>{queuedCount}</strong> queued</span>
         </div>
       </header>

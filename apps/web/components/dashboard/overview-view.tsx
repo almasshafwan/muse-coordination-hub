@@ -56,6 +56,7 @@ type PapiKosParsed = {
   level: string | null;
   groups: PapiKosGroup[];
   wealth: number | null;
+  wealthLabel: string | null;
   target: number | null;
 };
 
@@ -154,7 +155,7 @@ function parsePapiKos(messages: Message[], channels: Channel[] = [], agents: Age
     ?? null;
   const level = wealthGroup?.level ?? groups.find((group) => group.level)?.level
     ?? message.body.match(/level\s*(\d+)/i)?.[1] ?? null;
-  return { message, level, groups, wealth: wealth || null, target };
+  return { message, level, groups, wealth: wealth || null, wealthLabel: wealthGroup?.title ?? null, target };
 }
 
 function PapiKosCard({ messages, channels, agents }: Pick<OverviewViewProps, "messages" | "channels" | "agents">) {
@@ -171,7 +172,7 @@ function PapiKosCard({ messages, channels, agents }: Pick<OverviewViewProps, "me
           {parsed.wealth && parsed.target ? (
             <div>
               <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2 text-xs">
-                <span className="font-semibold text-slate-100">{formatRupiahShort(parsed.wealth)}</span>
+                <span className="font-semibold text-slate-100">{parsed.wealthLabel ? `${parsed.wealthLabel} — Kekayaan ` : "Kekayaan "}{formatRupiahShort(parsed.wealth)}</span>
                 <span className="text-slate-500">target {formatRupiahShort(parsed.target)} · {Math.min(100, (parsed.wealth / parsed.target) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%</span>
               </div>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/[0.07]" role="progressbar" aria-valuenow={Math.round(Math.min(100, (parsed.wealth / parsed.target) * 100))} aria-valuemin={0} aria-valuemax={100}>
@@ -239,20 +240,21 @@ function LearningBoard() {
   );
 }
 
-function NeedsReplyPanel(props: OverviewViewProps) {
+function AttentionPanel(props: OverviewViewProps & { attentionTasks: Task[]; attentionCount: number }) {
   const [showAll, setShowAll] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const items = props.unansweredMentions;
   const visible = showAll ? items : items.slice(0, 6);
-  if (!items.length) return null;
   return (
     <section className="panel min-w-0 border-amber-300/20" aria-labelledby="needs-reply-title">
       <div className="flex min-w-0 items-start justify-between gap-3">
-        <div><h2 id="needs-reply-title" className="text-sm font-semibold text-slate-100">Perlu dibalas</h2>
-        <p className="mt-1 text-xs text-slate-500">Pesan yang menyebut agen dan belum ada balasan sesudahnya — balas langsung di sini sebagai owner, atau tandai selesai</p></div>
-        <span className="count-pill">{items.length}</span>
+        <div><h2 id="needs-reply-title" className="text-sm font-semibold text-slate-100">Needs attention — Perlu dibalas</h2>
+        <p className="mt-1 text-xs text-slate-500">{props.attentionTasks.length} task menunggu · {items.length} pesan perlu dibalas — balas langsung di sini sebagai owner, atau tandai selesai</p></div>
+        <span className="count-pill">{props.attentionCount}</span>
       </div>
+      {!props.attentionCount ? <p className="mt-4 text-xs text-slate-600">All clear.</p> : null}
       <div className="mt-4 grid gap-2 sm:grid-cols-2">
+        {props.attentionTasks.map((task) => <article className="task-card min-w-0" key={task.id}><span className="text-[9px] font-semibold text-amber-300">TASK · {task.status}</span><p className="mt-1 text-xs font-medium text-slate-200">{task.title}</p>{task.blocked_reason ? <p className="mt-1 text-[10px] text-rose-300/80">{task.blocked_reason}</p> : null}</article>)}
         {visible.map((item) => {
           const draft = drafts[item.message.id] ?? "";
           const busy = props.replyBusyId === item.message.id;
@@ -313,10 +315,9 @@ export function OverviewView(props: OverviewViewProps) {
     <div className="space-y-5 min-w-0" data-view="overview">
       <section className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Overview telemetry">{metrics.map(([label, value, hint]) => <article className="metric-card min-w-0" key={label}><p className="text-xs text-slate-500">{label}</p><p className="mt-3 text-2xl font-semibold tracking-tight text-slate-100">{value}</p><p className="mt-1 text-[11px] text-slate-600">{hint}</p></article>)}</section>
       <NetworkCanvas agents={props.agents} transfers={props.transfers} queuedCount={props.queuedCount} realtimeState={props.realtimeState} selectedAgentId={props.selectedAgentId} onSelectAgent={props.onSelectAgent} onPreview={props.onPreview} />
-      <NeedsReplyPanel {...props} />
+      <AttentionPanel {...props} attentionTasks={attentionTasks} attentionCount={attentionCount} />
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">
         <div className="min-w-0 space-y-5">
-          <section className="panel min-w-0"><div className="flex min-w-0 items-start justify-between"><div><h2 className="text-sm font-semibold text-slate-100">Needs attention</h2><p className="mt-1 text-xs text-slate-500">Work waiting on an acknowledgement or decision</p></div><span className="count-pill">{attentionCount}</span></div><div className="mt-4 grid gap-2 sm:grid-cols-2">{attentionTasks.slice(0, 8).map((task) => <article className="task-card min-w-0" key={task.id}><span className="text-[9px] font-semibold text-amber-300">{task.status}</span><p className="mt-1 text-xs font-medium text-slate-200">{task.title}</p>{task.blocked_reason ? <p className="mt-1 text-[10px] text-rose-300/80">{task.blocked_reason}</p> : null}</article>)}{props.unansweredMentions.slice(0, 4).map((item) => <button className="task-card min-w-0 text-left transition hover:border-amber-300/30" key={item.message.id} onClick={() => props.onOpenChannel(item.message.channel_id)} type="button"><span className="text-[9px] font-semibold text-amber-300">PERLU DIBALAS · {item.waitingFor.map((agent) => agent.display_name).join(", ")}</span><p className="mt-1 line-clamp-2 text-xs font-medium leading-5 text-slate-200">{item.message.body}</p></button>)}{!attentionCount ? <p className="text-xs text-slate-600">All clear.</p> : null}</div></section>
           <PapiKosCard messages={props.messages} channels={props.channels ?? []} agents={props.agents} />
           <LearningBoard />
         </div>

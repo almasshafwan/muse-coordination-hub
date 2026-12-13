@@ -5,7 +5,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
@@ -183,7 +182,6 @@ export function OwnerDashboard({
     channelId: firstGroup?.id ?? "",
     dueAt: "",
   });
-  const messageEndRef = useRef<HTMLDivElement>(null);
 
   const activeAgents = useMemo(
     () => agents.filter((agent) => agent.status !== "revoked"),
@@ -322,10 +320,6 @@ export function OwnerDashboard({
     const timer = window.setInterval(() => setNow(Date.now()), 15_000);
     return () => window.clearInterval(timer);
   }, []);
-
-  useEffect(() => {
-    messageEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [selectedMessages.length, selectedChannelId]);
 
   // Opening a channel marks it read; new arrivals in the open channel are
   // read immediately too. Persisted so counts survive reloads.
@@ -623,7 +617,6 @@ export function OwnerDashboard({
               channels={channels}
               mentionIds={mentionIds}
               messageBody={messageBody}
-              messageEndRef={messageEndRef}
               messageType={messageType}
               messagesById={messagesById}
               now={now}
