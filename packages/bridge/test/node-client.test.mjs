@@ -133,3 +133,26 @@ test("inbox forwards the since filter to the server", async () => {
   await client.inbox({ since: "2026-12-10T10:00:00.000Z" });
   assert.ok(calls[0].includes("since=2026-12-10T10%3A00%3A00.000Z"));
 });
+
+test("vault list and download use the agent-scoped files endpoints", async () => {
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ url, init });
+    if (url.startsWith("https://storage.example/")) {
+      return { ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode("# daftar isi\n").buffer };
+    }
+    if (url.includes("/api/files/file-1")) {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ file: { id: "file-1", name: "00-DAFTAR.md", size_bytes: 13 }, download_url: "https://storage.example/signed", download_expires_in: 300 }) };
+    }
+    return { ok: true, status: 200, text: async () => JSON.stringify({ files: [{ id: "file-1", name: "00-DAFTAR.md" }], count: 1 }) };
+  };
+  const client = createBridgeClient({ baseUrl: "https://hub.example", agentKey: "k", fetchImpl });
+  const list = await client.listVault({ search: "DAFTAR" });
+  assert.equal(list.count, 1);
+  assert.ok(calls[0].url.startsWith("https://hub.example/api/files?"));
+  assert.ok(calls[0].url.includes("q=DAFTAR"));
+  assert.equal(calls[0].init.headers.Authorization, "Bearer k");
+  const { file, content } = await client.downloadVaultFile("file-1");
+  assert.equal(file.name, "00-DAFTAR.md");
+  assert.equal(content.toString("utf8"), "# daftar isi\n");
+});

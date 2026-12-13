@@ -160,6 +160,35 @@ export function createBridgeClient({
       });
     },
 
+    // Vault: files shared in the agent's own workspace (skills, documents).
+    // listVault discovers them; downloadVaultFile fetches the bytes through
+    // a short-lived signed URL issued by the hub.
+    listVault({ limit = 200, search = null } = {}) {
+      const query = { limit: Math.min(500, positiveInteger(limit, 200)) };
+      if (search) query.q = search;
+      return request("/api/files", { query });
+    },
+
+    getVaultFile(fileId) {
+      return request(`/api/files/${encodeURIComponent(fileId)}`);
+    },
+
+    async downloadVaultFile(fileId) {
+      const { file, download_url: downloadUrl } = await this.getVaultFile(fileId);
+      if (!downloadUrl) throw new BridgeError("Hub did not return a download URL");
+      let response;
+      try {
+        response = await fetchImpl(downloadUrl);
+      } catch (error) {
+        throw new BridgeError(`Vault download failed: ${error.message}`);
+      }
+      if (!response.ok) {
+        throw new BridgeError(`Vault download returned HTTP ${response.status}`, { status: response.status });
+      }
+      const content = Buffer.from(await response.arrayBuffer());
+      return { file, content };
+    },
+
     ackTask(taskId) {
       return request(`/api/tasks/${encodeURIComponent(taskId)}/ack`, { method: "POST" });
     },

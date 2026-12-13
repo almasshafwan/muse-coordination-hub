@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
-import { readFile } from "node:fs/promises";
-import { basename, extname } from "node:path";
+import { readFile, writeFile } from "node:fs/promises";
+import { basename, extname, resolve } from "node:path";
 
 import { createBridgeClient, BridgeError } from "./client.mjs";
 
@@ -54,6 +54,8 @@ Usage:
   muse-bridge inbox [--limit 50] [--watch] [--interval 60]
   muse-bridge message --channel ID --body TEXT [--type NOTE] [--mentions ID,ID]
   muse-bridge file FILE_PATH [--task TASK_ID] [--content-type MIME]
+  muse-bridge vault list [--limit 200] [--search TEXT]
+  muse-bridge vault get FILE_ID [--out PATH]
   muse-bridge ack TASK_ID
   muse-bridge complete TASK_ID [--result-link URL]
 
@@ -126,6 +128,31 @@ async function main() {
         contentType: options.content_type || contentTypes.get(suffix) || "application/octet-stream",
         taskId: options.task || null,
       });
+      break;
+    }
+    case "vault": {
+      const subcommand = positionals[0];
+      if (subcommand === "list") {
+        result = await client.listVault({
+          limit: options.limit || 200,
+          search: typeof options.search === "string" ? options.search : null,
+        });
+      } else if (subcommand === "get") {
+        const fileId = required(positionals[1], "FILE_ID");
+        const { file, content } = await client.downloadVaultFile(fileId);
+        const outPath = resolve(
+          typeof options.out === "string" ? options.out : basename(file?.name || fileId),
+        );
+        await writeFile(outPath, content);
+        result = {
+          ok: true,
+          file: { id: file?.id, name: file?.name, size_bytes: content.byteLength },
+          saved_to: outPath,
+        };
+      } else {
+        usage();
+        throw new Error("vault requires a subcommand: list or get");
+      }
       break;
     }
     case "ack":

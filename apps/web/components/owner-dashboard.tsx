@@ -85,7 +85,7 @@ function Mark({ className = "h-6 w-6" }: { className?: string }) {
 }
 
 function timestamp(value: string) {
-  return `${new Date(value).toISOString().slice(11, 16)} UTC`;
+  return `${new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value))} WIB`;
 }
 
 function relativeSeen(value: string | null, now: number) {
@@ -221,25 +221,58 @@ export function OwnerDashboard({
     [unreadByChannel],
   );
 
-  // Mentions that are still waiting for a reply: a message that mentions an
-  // agent, where that agent has not posted any message with reply_to pointing
-  // at it. This is the owner's at-a-glance view of "who asked what and who
-  // has not answered" — the exact gap Dugong kept falling into.
+  // Mentions the owner manually marked done in the "Perlu dibalas" panel.
+  // Stored locally (no schema change); auto-clearing below handles the rest.
+  const [dismissedMentions, setDismissedMentions] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      setDismissedMentions(JSON.parse(window.localStorage.getItem("muse-hub-dismissed-mentions-v1") ?? "[]") as string[]);
+    } catch {
+      // Corrupt local state: start fresh.
+    }
+  }, []);
+  const dismissMention = useCallback((messageId: string) => {
+    setDismissedMentions((current) => {
+      const next = [...new Set([...current, messageId])].slice(-500);
+      try {
+        window.localStorage.setItem("muse-hub-dismissed-mentions-v1", JSON.stringify(next));
+      } catch {
+        // Storage unavailable: dismissal lasts for this session only.
+      }
+      return next;
+    });
+  }, []);
+
+  // Mentions still waiting for a reply. A mention clears when ANY of:
+  // the owner replies to it (threaded), the mentioned agent replies to it
+  // (threaded), or the mentioned agent posts anything later in the same
+  // channel (agents often answer without threading — old flags from
+  // 9–10 Des never cleared under the threaded-only rule). The owner can
+  // also mark an item done manually from the panel.
   const unansweredMentions = useMemo(() => {
+    const dismissed = new Set(dismissedMentions);
     const out: Array<{ message: Message; waitingFor: Agent[] }> = [];
     for (const message of messages) {
-      if (!message.mentions?.length) continue;
+      if (!message.mentions?.length || dismissed.has(message.id)) continue;
+      const ownerAnswered = messages.some(
+        (reply) => reply.reply_to === message.id && reply.sender_type === "owner",
+      );
+      if (ownerAnswered) continue;
       const waitingFor = message.mentions
         .map((id) => agents.find((agent) => agent.id === id))
         .filter((agent): agent is Agent => agent !== undefined && agent.status !== "revoked")
         .filter((agent) => !messages.some(
-          (reply) => reply.reply_to === message.id && reply.sender_id === agent.id,
+          (reply) => reply.sender_id === agent.id && (
+            reply.reply_to === message.id ||
+            (reply.channel_id === message.channel_id &&
+              Date.parse(reply.created_at) > Date.parse(message.created_at))
+          ),
         ));
       if (!waitingFor.length) continue;
       out.push({ message, waitingFor });
     }
     return out.sort((a, b) => Date.parse(b.message.created_at) - Date.parse(a.message.created_at));
-  }, [messages, agents]);
+  }, [messages, agents, dismissedMentions]);
 
   const messagesById = useMemo(
     () => new Map(messages.map((message) => [message.id, message])),
@@ -349,6 +382,37 @@ export function OwnerDashboard({
     setMessageBody("");
     setMentionIds([]);
     setReplyToId(null);
+  }
+
+  // Reply to a "Perlu dibalas" item directly from the overview panel, as
+  // owner, threaded to the original message. The item then clears from
+  // the panel via the ownerAnswered rule above.
+  const [replyBusyId, setReplyBusyId] = useState<string | null>(null);
+  async function replyMention(message: Message, body: string): Promise<boolean> {
+    setReplyBusyId(message.id);
+    setNotice("");
+    const { data, error } = await supabase
+      .from("messages")
+      .insert({
+        workspace_id: workspace.id,
+        channel_id: message.channel_id,
+        sender_type: "owner",
+        sender_id: user.id,
+        body,
+        message_type: "NOTE",
+        mentions: [],
+        reply_to: message.id,
+      })
+      .select("id, workspace_id, channel_id, sender_type, sender_id, body, message_type, mentions, reply_to, metadata, created_at")
+      .single();
+    setReplyBusyId(null);
+    if (error || !data) {
+      setNotice("Balasan tidak terkirim. Coba lagi.");
+      return false;
+    }
+    setMessages((current) => current.some((item) => item.id === data.id) ? current : [...current, data as Message]);
+    setNotice("Balasan terkirim.");
+    return true;
   }
 
   function addMention(agentId: string) {
@@ -516,13 +580,17 @@ export function OwnerDashboard({
           overview: (
             <OverviewView
               agents={agents}
+              channels={channels}
               files={files}
               messages={messages}
+              onDismissMention={dismissMention}
               onOpenChannel={(channelId) => { setSelectedChannelId(channelId); setActiveView("comms"); }}
               onPreview={enqueue}
+              onReplyMention={replyMention}
               onSelectAgent={(agent) => setSelectedAgentId(agent.id)}
               queuedCount={queuedCount}
               realtimeState={realtimeState}
+              replyBusyId={replyBusyId}
               selectedAgentId={selectedAgentId}
               tasks={tasks}
               transfers={transfers}

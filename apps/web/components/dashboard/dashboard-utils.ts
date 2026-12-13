@@ -23,7 +23,32 @@ export function relativeTime(value: string | null, now: number) {
 }
 
 export function timestamp(value: string) {
-  return `${new Date(value).toISOString().slice(11, 16)} UTC`;
+  return formatWib(value);
+}
+
+// All dashboard clock times are shown in WIB (Asia/Jakarta) to match the
+// timestamps agents write inside their messages; UTC confused the owner.
+const wibTime = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+const wibDateTime = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  day: "2-digit",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+export function formatWib(value: string | number) {
+  return `${wibTime.format(new Date(value))} WIB`;
+}
+
+export function formatWibDateTime(value: string | number) {
+  return `${wibDateTime.format(new Date(value))} WIB`;
 }
 
 export function formatBytes(bytes: number) {

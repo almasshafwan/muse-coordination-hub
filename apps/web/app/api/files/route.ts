@@ -38,6 +38,42 @@ function safeStorageName(name: string): string {
   return cleaned || "file";
 }
 
+// Agent vault access: list files in the agent's own workspace so agents
+// (e.g. Dugong) can discover shared material without the owner dashboard.
+// Scoped strictly to agent.workspace_id; storage paths are never exposed.
+export async function GET(request: NextRequest) {
+  try {
+    const agent = await authenticateAgent(request);
+    if (!agent) return apiError("unauthorized", "A valid agent key is required.", 401);
+
+    const requestedLimit = Number.parseInt(request.nextUrl.searchParams.get("limit") ?? "200", 10);
+    const limit = Number.isFinite(requestedLimit)
+      ? Math.min(500, Math.max(1, requestedLimit))
+      : 200;
+    const search = request.nextUrl.searchParams.get("q")?.trim().slice(0, 120) ?? "";
+
+    const admin = createAdminSupabaseClient();
+    let query = admin
+      .from("files")
+      .select("id, workspace_id, task_id, name, content_type, size_bytes, uploaded_by, uploaded_by_type, state, created_at")
+      .eq("workspace_id", agent.workspace_id)
+      .neq("state", "deleted")
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (search) query = query.ilike("name", `%${search.replace(/[%_]/g, "")}%`);
+
+    const { data, error } = await query;
+    if (error) return apiError("vault_list_failed", "Vault files could not be listed.", 500);
+
+    return NextResponse.json(
+      { files: data ?? [], count: (data ?? []).length },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch {
+    return apiError("files_unavailable", "File service is unavailable.", 503);
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const agent = await authenticateAgent(request);
