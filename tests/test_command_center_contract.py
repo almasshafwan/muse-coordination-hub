@@ -105,6 +105,17 @@ class CommandCenterContractTests(unittest.TestCase):
             self.assertIn(token, fleet)
         for token in ["general", "handoff", "alerts", "NOTE", "TASK", "HANDOFF", "ALERT", "DONE"]:
             self.assertIn(token, comms)
+        # Threaded replies render indented with a quote of the parent, and
+        # Comms separates WIB calendar days so cross-day messages differ.
+        for token in ["Membalas", "reply_to", "pl-6", "wibDayKey", "formatWibDate"]:
+            self.assertIn(token, comms)
+        # Papi Kos amounts stay grouped under their location heading from
+        # the message; unheaded repeated sets get an honest label.
+        for token in ["Set angka", "tanpa judul lokasi", "formatWibDateTime(item.at)"]:
+            self.assertIn(token, overview)
+        dashboard = self.read("apps/web/components/owner-dashboard.tsx")
+        # Comms opens on #general, not the oldest (empty) group channel.
+        self.assertIn('channel.name.toLowerCase() === "general"', dashboard)
         for status in ["PENDING", "IN_PROGRESS", "BLOCKED", "ESCALATED", "DONE"]:
             self.assertIn(status, pipeline)
         for token in ["uploaded", "picked", "posted", "/api/owner/files/"]:

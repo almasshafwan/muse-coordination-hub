@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 
 import type { Agent, Channel, HandoffFile, Message, Task } from "@/lib/dashboard-types";
 import type { VisualTransferEvent } from "@/lib/realtime-visual-events";
-import { formatWib, formatWibDateTime } from "@/components/dashboard/dashboard-utils";
+import { formatWibDateTime } from "@/components/dashboard/dashboard-utils";
 import { NetworkCanvas } from "@/components/network/network-canvas";
 
 type OverviewViewProps = {
@@ -37,7 +37,7 @@ function ActivityStream({ messages, tasks, files, agents }: Pick<OverviewViewPro
     <section className="panel min-w-0" aria-labelledby="activity-title">
       <div className="flex min-w-0 items-center justify-between"><div><h2 id="activity-title" className="text-sm font-semibold text-slate-100">ActivityStream</h2><p className="mt-1 text-xs text-slate-500">Latest coordination signals</p></div><span className="count-pill">{items.length}</span></div>
       <div className="mt-4 space-y-2">
-        {items.map((item) => <article className="rounded-xl border border-white/[0.07] bg-black/10 p-3" key={item.id}><div className="flex min-w-0 items-center justify-between gap-3"><span className="text-[9px] font-semibold uppercase tracking-wider text-emerald-300">{item.kind}</span><time className="text-[9px] tabular text-slate-600">{formatWib(item.at)}</time></div><p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-300">{item.text}</p><p className="mt-1 text-[10px] text-slate-600">{item.actor}</p></article>)}
+        {items.map((item) => <article className="rounded-xl border border-white/[0.07] bg-black/10 p-3" key={item.id}><div className="flex min-w-0 items-center justify-between gap-3"><span className="text-[9px] font-semibold uppercase tracking-wider text-emerald-300">{item.kind}</span><time className="text-[9px] tabular text-slate-600">{formatWibDateTime(item.at)}</time></div><p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-300">{item.text}</p><p className="mt-1 text-[10px] text-slate-600">{item.actor}</p></article>)}
         {!items.length ? <p className="rounded-xl border border-dashed border-white/10 px-3 py-8 text-center text-xs text-slate-600">No activity yet</p> : null}
       </div>
     </section>
@@ -49,10 +49,12 @@ function ActivityStream({ messages, tasks, files, agents }: Pick<OverviewViewPro
 // deliberately defensive: whatever cannot be parsed is shown as the raw
 // excerpt instead of guessing, and every distinct Rp amount in the message
 // is listed with its surrounding label so conflicting figures stay visible.
+type PapiKosAmount = { label: string; text: string; value: number; prefix: string };
+type PapiKosGroup = { title: string; level: string | null; amounts: PapiKosAmount[] };
 type PapiKosParsed = {
   message: Message;
   level: string | null;
-  amounts: Array<{ label: string; text: string; value: number }>;
+  groups: PapiKosGroup[];
   wealth: number | null;
   target: number | null;
 };
@@ -75,6 +77,16 @@ function formatRupiahShort(value: number): string {
   return `Rp${value.toLocaleString("id-ID")}`;
 }
 
+// Section headings in Dugong's reports look like "KOS ORIGIN (Kos Mawar):"
+// or "KOS CABANG JOGJA:". Each heading starts a new amount group so the
+// Origin and Jogja Kas/Kekayaan sets are never shown as one flat list with
+// identical labels. Headings are taken from the message itself; when a
+// report has no headings, repeated Kas/Kekayaan sets are split into
+// honestly-labelled "Set angka N" groups instead of inventing a location.
+function sectionTitle(raw: string): string {
+  return raw.trim().replace(/\b[A-Z]{2,}\b/g, (word) => word[0] + word.slice(1).toLowerCase());
+}
+
 function parsePapiKos(messages: Message[], channels: Channel[] = [], agents: Agent[] = []): PapiKosParsed | null {
   const general = channels.find((channel) => channel.channel_type === "group" && channel.name.toLowerCase() === "general");
   const dugong = agents.find((agent) => agent.display_name.toLowerCase() === "dugong");
@@ -86,19 +98,63 @@ function parsePapiKos(messages: Message[], channels: Channel[] = [], agents: Age
   const message = candidates.at(-1);
   if (!message) return null;
 
-  const level = message.body.match(/level\s*(\d+)/i)?.[1] ?? null;
-  const amounts: PapiKosParsed["amounts"] = [];
-  const amountPattern = /([A-Za-z][A-Za-z ]{0,24}?)?[:\s]*Rp\s?([\d.]+(?:,\d+)?)\s*(triliun|miliar|juta)?/g;
-  for (const match of message.body.matchAll(amountPattern)) {
-    const value = parseRupiah(match[2], match[3]);
-    if (!Number.isFinite(value) || value <= 0) continue;
-    const label = (match[1] ?? "").trim().split(/\s+/).slice(-3).join(" ") || "Nominal";
-    amounts.push({ label, text: match[0].trim(), value });
+  const sections: PapiKosGroup[] = [];
+  let current: PapiKosGroup = { title: "", level: null, amounts: [] };
+  sections.push(current);
+  for (const line of message.body.split("\n")) {
+    const heading = line.match(/^\s*((?:KOS|TARGET|CABANG)\b[A-Za-z0-9 /()&-]*|[A-Z][A-Z0-9 /()&-]{2,}):\s*$/);
+    if (heading && !/rp\s?[\d.]/i.test(line)) {
+      current = { title: sectionTitle(heading[1]), level: null, amounts: [] };
+      sections.push(current);
+      continue;
+    }
+    const levelMatch = line.match(/level\s*(\d+)/i);
+    if (levelMatch && !current.level) current.level = levelMatch[1];
+    const amountPattern = /([A-Za-z][A-Za-z ]{0,24}?)?[:\s]*Rp\s?([\d.]+(?:,\d+)?)\s*(triliun|miliar|juta)?/g;
+    for (const match of line.matchAll(amountPattern)) {
+      const value = parseRupiah(match[2], match[3]);
+      if (!Number.isFinite(value) || value <= 0) continue;
+      const prefix = line.slice(0, match.index);
+      const label = (match[1] ?? "").trim().split(/\s+/).slice(-3).join(" ")
+        || (/net/i.test(prefix) ? "Net perkiraan" : "Nominal");
+      current.amounts.push({ label, text: match[0].trim(), value, prefix });
+    }
   }
-  const wealth = amounts.find((amount) => /kekayaan|wealth/i.test(amount.label))?.value
-    ?? (amounts.reduce((max, amount) => Math.max(max, amount.value), 0) || null);
-  const target = amounts.find((amount) => /target/i.test(amount.label))?.value ?? null;
-  return { message, level, amounts, wealth: wealth || null, target };
+
+  const targetAmounts = sections.filter((section) => /target/i.test(section.title)).flatMap((section) => section.amounts);
+  let groups = sections.filter((section) => section.amounts.length && !/target/i.test(section.title));
+  if (groups.length <= 1) {
+    // No usable location headings: split repeated Kas sets apart.
+    const flat = groups.flatMap((group) => group.amounts);
+    const sets: PapiKosGroup[] = [];
+    for (const amount of flat) {
+      const last = sets.at(-1);
+      if (!last || (/^kas$/i.test(amount.label) && last.amounts.some((item) => /^kas$/i.test(item.label)))) {
+        sets.push({ title: "", level: groups[0]?.level ?? null, amounts: [amount] });
+      } else {
+        last.amounts.push(amount);
+      }
+    }
+    if (sets.length > 1) {
+      groups = sets.map((set, index) => ({ ...set, title: `Set angka ${index + 1} (tanpa judul lokasi di pesan)` }));
+    } else if (groups.length === 1 && !groups[0].title) {
+      groups = [{ ...groups[0], title: "Angka dari laporan" }];
+    }
+  }
+
+  const wealthGroup = groups.find((group) => group.amounts.some((amount) => /kekayaan|wealth/i.test(amount.label)));
+  const wealth = wealthGroup?.amounts.find((amount) => /kekayaan|wealth/i.test(amount.label))?.value
+    ?? (groups.flatMap((group) => group.amounts).reduce((max, amount) => Math.max(max, amount.value), 0) || null);
+  // Prefer the target line naming the same branch as the wealth group
+  // (e.g. "Origin: Kekayaan Rp500 miliar" under TARGET BERJALAN).
+  const branchWords = (wealthGroup?.title ?? "").toLowerCase().split(/[^a-z]+/).filter((word) => word.length > 3 && word !== "cabang");
+  const target = targetAmounts.find((amount) => branchWords.some((word) => amount.prefix.toLowerCase().includes(word)))?.value
+    ?? targetAmounts.find((amount) => /target/i.test(amount.label))?.value
+    ?? groups.flatMap((group) => group.amounts).find((amount) => /target/i.test(amount.label))?.value
+    ?? null;
+  const level = wealthGroup?.level ?? groups.find((group) => group.level)?.level
+    ?? message.body.match(/level\s*(\d+)/i)?.[1] ?? null;
+  return { message, level, groups, wealth: wealth || null, target };
 }
 
 function PapiKosCard({ messages, channels, agents }: Pick<OverviewViewProps, "messages" | "channels" | "agents">) {
@@ -123,16 +179,22 @@ function PapiKosCard({ messages, channels, agents }: Pick<OverviewViewProps, "me
               </div>
             </div>
           ) : null}
-          {parsed.amounts.length ? (
-            <ul className="space-y-1 text-[11px] leading-5 text-slate-400">
-              {parsed.amounts.slice(0, 6).map((amount, index) => (
-                <li className="flex min-w-0 justify-between gap-3" key={`${amount.text}-${index}`}>
-                  <span className="min-w-0 truncate capitalize">{amount.label}</span>
-                  <span className="shrink-0 tabular text-slate-300">{formatRupiahShort(amount.value)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+          {parsed.groups.map((group) => (
+            <div key={group.title}>
+              <div className="flex min-w-0 items-baseline justify-between gap-3">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-300">{group.title}</h3>
+                {group.level ? <span className="text-[10px] text-slate-500">Level {group.level}</span> : null}
+              </div>
+              <ul className="mt-1 space-y-1 text-[11px] leading-5 text-slate-400">
+                {group.amounts.slice(0, 6).map((amount, index) => (
+                  <li className="flex min-w-0 justify-between gap-3" key={`${amount.text}-${index}`}>
+                    <span className="min-w-0 truncate capitalize">{amount.label}</span>
+                    <span className="shrink-0 tabular text-slate-300">{formatRupiahShort(amount.value)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
           <details>
             <summary className="cursor-pointer text-[11px] font-medium text-sky-300 hover:text-sky-200">Lihat pesan aslinya</summary>
             <p className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-xl border border-white/[0.07] bg-black/10 p-3 text-[11px] leading-5 text-slate-400 [overflow-wrap:anywhere]">{parsed.message.body}</p>

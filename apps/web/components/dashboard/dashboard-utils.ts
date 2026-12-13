@@ -51,6 +51,30 @@ export function formatWibDateTime(value: string | number) {
   return `${wibDateTime.format(new Date(value))} WIB`;
 }
 
+const wibDate = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+const wibDayParts = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Jakarta",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+// Calendar-day key in WIB, for date separators in Comms: two timestamps on
+// the same WIB day share a key even when their UTC dates differ.
+export function wibDayKey(value: string | number) {
+  return wibDayParts.format(new Date(value));
+}
+
+export function formatWibDate(value: string | number) {
+  return wibDate.format(new Date(value));
+}
+
 export function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;

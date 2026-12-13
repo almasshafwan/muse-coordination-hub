@@ -145,7 +145,11 @@ export function OwnerDashboard({
   const [messages, setMessages] = useState(initial.messages);
   const [tasks, setTasks] = useState(initial.tasks);
   const [files, setFiles] = useState(initial.files);
-  const firstGroup = initial.channels.find((channel) => channel.channel_type === "group");
+  // Comms opens on #general (where the agents actually talk), not on
+  // whichever group channel happens to be oldest (#handoff is empty).
+  const firstGroup =
+    initial.channels.find((channel) => channel.channel_type === "group" && channel.name.toLowerCase() === "general") ??
+    initial.channels.find((channel) => channel.channel_type === "group");
   const [selectedChannelId, setSelectedChannelId] = useState(firstGroup?.id ?? "");
   const [messageBody, setMessageBody] = useState("");
   const [messageType, setMessageType] = useState<Message["message_type"]>("NOTE");
@@ -342,7 +346,9 @@ export function OwnerDashboard({
 
   useEffect(() => {
     if (selectedChannelId && channels.some((channel) => channel.id === selectedChannelId)) return;
-    const fallback = channels.find((channel) => channel.channel_type === "group");
+    const fallback =
+      channels.find((channel) => channel.channel_type === "group" && channel.name.toLowerCase() === "general") ??
+      channels.find((channel) => channel.channel_type === "group");
     setSelectedChannelId(fallback?.id ?? "");
   }, [channels, selectedChannelId]);
 
