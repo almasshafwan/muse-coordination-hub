@@ -71,7 +71,7 @@ export function FleetView({ agents, agentLimit, now, busy, messages, unansweredM
         <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-white/[0.06] pt-3 text-[10px]">
           <div><dt className="text-slate-600">Terakhir terlihat</dt><dd className="mt-1 text-slate-400">{relativeAgo(agent.last_seen_at, now)}{agent.last_seen_at ? <span className="block text-slate-600">{formatWibDateTime(agent.last_seen_at)}</span> : null}</dd></div>
           <div><dt className="text-slate-600">Registered</dt><dd className="mt-1 text-slate-400">{formatWibDateTime(agent.created_at)}</dd></div>
-          <div><dt className="text-slate-600">Last message</dt><dd className="mt-1 text-slate-400">{lastMsg ? relativeAgo(new Date(lastMsg).toISOString(), now) : "Never"}</dd></div>
+          <div><dt className="text-slate-600">Last message</dt><dd className="mt-1 text-slate-400">{lastMsg ? relativeAgo(new Date(lastMsg).toISOString(), now) : "Tidak ada di 200 pesan terakhir"}</dd></div>
           <div><dt className="text-slate-600">Unanswered mentions</dt><dd className={`mt-1 font-semibold ${waiting > 0 ? "text-amber-300" : "text-emerald-300"}`}>{waiting > 0 ? `${waiting} waiting` : "All answered"}</dd></div>
         </dl>
         {state !== "REVOKED" ? <Link className="secondary-button mt-4 block text-center" href={`/admin?agent=${encodeURIComponent(agent.id)}`}>Manage Role &amp; Skills</Link> : null}
