@@ -29,7 +29,7 @@ type OverviewViewProps = {
 function ActivityStream({ messages, tasks, files, agents }: Pick<OverviewViewProps, "messages" | "tasks" | "files" | "agents">) {
   const items = [
     ...messages.slice(-5).map((message) => ({ id: `message:${message.id}`, at: message.created_at, kind: message.message_type, text: message.body, actor: message.sender_type === "owner" ? "Owner" : agents.find((agent) => agent.id === message.sender_id)?.display_name ?? "Muse" })),
-    ...tasks.slice(0, 5).map((task) => ({ id: `task:${task.id}`, at: task.updated_at, kind: task.status, text: task.title, actor: agents.find((agent) => agent.id === task.assigned_to)?.display_name ?? "Unassigned" })),
+    ...[...tasks].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)).slice(0, 5).map((task) => ({ id: `task:${task.id}`, at: task.updated_at, kind: task.status, text: task.title, actor: agents.find((agent) => agent.id === task.assigned_to)?.display_name ?? "Unassigned" })),
     ...files.slice(0, 5).map((file) => ({ id: `file:${file.id}`, at: file.created_at, kind: file.state, text: file.name, actor: agents.find((agent) => agent.id === file.uploaded_by)?.display_name ?? file.uploaded_by_type })),
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 8);
 
@@ -175,13 +175,13 @@ function PapiKosCard({ messages, channels, agents }: Pick<OverviewViewProps, "me
                 <span className="font-semibold text-slate-100">{parsed.wealthLabel ? `${parsed.wealthLabel} — Kekayaan ` : "Kekayaan "}{formatRupiahShort(parsed.wealth)}</span>
                 <span className="text-slate-500">target {formatRupiahShort(parsed.target)} · {Math.min(100, (parsed.wealth / parsed.target) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%</span>
               </div>
-              <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/[0.07]" role="progressbar" aria-valuenow={Math.round(Math.min(100, (parsed.wealth / parsed.target) * 100))} aria-valuemin={0} aria-valuemax={100}>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/[0.07]" role="progressbar" aria-label="Progres kekayaan terhadap target Papi Kos" aria-valuenow={Math.round(Math.min(100, (parsed.wealth / parsed.target) * 100))} aria-valuemin={0} aria-valuemax={100}>
                 <div className="h-full rounded-full bg-emerald-300" style={{ width: `${Math.min(100, (parsed.wealth / parsed.target) * 100)}%` }} />
               </div>
             </div>
           ) : null}
-          {parsed.groups.map((group) => (
-            <div key={group.title}>
+          {parsed.groups.map((group, groupIndex) => (
+            <div key={`${group.title}-${groupIndex}`}>
               <div className="flex min-w-0 items-baseline justify-between gap-3">
                 <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-300">{group.title}</h3>
                 {group.level ? <span className="text-[10px] text-slate-500">Level {group.level}</span> : null}
@@ -216,6 +216,7 @@ const LEARNING_STAGES: Array<{ title: string; status: "done" | "active" | "pendi
   { title: "Tahap 1 — Kerja hub", status: "done", detail: "Heartbeat, inbox, dan balasan comms berjalan; preset tersinkron." },
   { title: "Tahap 2 — Monitoring berita & Format Narasi Karo Infohan", status: "active", detail: "Narasi Bimtek lolos format & fakta. Revisi monitoring 9 Des belum dikirim. Materi vault kini bisa diambil agen sendiri lewat bridge: vault list / vault get." },
   { title: "Tahap 3 — Sela Kabar News & clipper", status: "pending", detail: "Belum mulai." },
+  { title: "Skill ECC — 328 skill baru di vault", status: "active", detail: "Masuk vault 13 Des 2026 (daftar isi v3, 416 skill). Dugong diperintah mempelajarinya mulai dari riset, review kode, keamanan, dokumen, dan video; laporan progresnya belum masuk." },
   { title: "Tahap 4 — Laporan & dokumen", status: "pending", detail: "Belum mulai." },
 ];
 
