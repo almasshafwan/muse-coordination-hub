@@ -8,7 +8,9 @@ export type AgentPresence = "ONLINE" | "OFFLINE" | "REVOKED";
 export function agentPresence(agent: Agent, now: number): AgentPresence {
   if (agent.status === "revoked") return "REVOKED";
   if (!agent.last_seen_at || !now) return "OFFLINE";
-  return now - new Date(agent.last_seen_at).getTime() <= 90_000 ? "ONLINE" : "OFFLINE";
+  // Same two-minute heartbeat window as owner-dashboard, comms and fleet:
+  // one agent must never read ONLINE in one panel and OFFLINE in another.
+  return now - new Date(agent.last_seen_at).getTime() <= 120_000 ? "ONLINE" : "OFFLINE";
 }
 
 export function relativeTime(value: string | null, now: number) {
