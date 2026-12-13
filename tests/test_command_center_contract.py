@@ -109,6 +109,17 @@ class CommandCenterContractTests(unittest.TestCase):
         # Comms separates WIB calendar days so cross-day messages differ.
         for token in ["Membalas", "reply_to", "pl-6", "wibDayKey", "formatWibDate"]:
             self.assertIn(token, comms)
+        # Auto-scroll: the panel height is bounded so the message list is
+        # the real scroll container (an unbounded list stretches the page
+        # and scrollTop becomes a no-op), with a jump-to-latest fallback.
+        for token in ["h-[calc(100dvh-8rem)]", "comms-message-list", "Ke pesan terbaru", "scrollToLatest"]:
+            self.assertIn(token, comms)
+        # Sentinel activity rail only knows realtime events received since
+        # the page opened; its copy must say so instead of implying the
+        # workspace has never had activity.
+        network = self.read("apps/web/components/network/network-canvas.tsx")
+        self.assertIn("No new realtime events since this page opened", network)
+        self.assertNotIn("Waiting for the first real workspace activity", network)
         # Papi Kos amounts stay grouped under their location heading from
         # the message; unheaded repeated sets get an honest label.
         for token in ["Set angka", "tanpa judul lokasi", "formatWibDateTime(item.at)"]:

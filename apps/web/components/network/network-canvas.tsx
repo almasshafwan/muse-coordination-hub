@@ -321,7 +321,7 @@ export function NetworkCanvas({ agents, transfers, queuedCount, realtimeState, s
         <div className="sentinel-stage-hint" aria-hidden="true">{motionReduced ? "Reduced motion · static overview" : mobile ? "Drag sideways · pinch to zoom" : "Drag to orbit · scroll to zoom"}<span>{selectedName ?? "Overview fits the full fleet"}</span></div>
       </div>
 
-      <div className="sentinel-activity-rail" aria-label="Latest real workspace activity">
+      <div className="sentinel-activity-rail" aria-label="Latest realtime event received since this page opened">
         {latest ? (
           <button className="activity-entry" type="button" onClick={() => {
             const classification = moduleRef.current?.classifyVisualEvent(latest) ?? { cue: latest.kind, mode: "live" as const, title: "Received activity" };
@@ -330,13 +330,13 @@ export function NetworkCanvas({ agents, transfers, queuedCount, realtimeState, s
           }} title="Inspect the last real received event; this does not replay a flight">
             <span className="activity-dot" aria-hidden="true" />
             <span className="activity-content">
-              <span className="activity-heading"><b>Latest received</b><span>{latestCue === "file" ? "HANDOFF" : latestCue === "task" ? "TASK" : latestCue === "done" ? "COMPLETION" : latestCue === "reply" ? "REPLY" : "MESSAGE"}</span><time dateTime={latestTimestamp} title={latestTimestamp}>{latestTimestamp.slice(latestTimestamp.indexOf("T") + 1, latestTimestamp.indexOf("T") + 9)} UTC</time></span>
+              <span className="activity-heading"><b>Latest received this session</b><span>{latestCue === "file" ? "HANDOFF" : latestCue === "task" ? "TASK" : latestCue === "done" ? "COMPLETION" : latestCue === "reply" ? "REPLY" : "MESSAGE"}</span><time dateTime={latestTimestamp} title={latestTimestamp}>{latestTimestamp.slice(latestTimestamp.indexOf("T") + 1, latestTimestamp.indexOf("T") + 9)} UTC</time></span>
               <span className="activity-route">{endpointName(latest.sourceId)} <span aria-hidden="true">→</span> {endpointName(latest.targetId)}</span>
               <span className="activity-copy">{latest.detail ?? latest.label}</span>
             </span>
             <span className="activity-open" aria-hidden="true">↗</span>
           </button>
-        ) : <p className="activity-empty"><span aria-hidden="true">◉</span> Dock links stay illuminated. Waiting for the first real workspace activity.</p>}
+        ) : <p className="activity-empty"><span aria-hidden="true">◉</span> Dock links stay illuminated. No new realtime events since this page opened yet — earlier workspace activity still appears in the Activity stream.</p>}
       </div>
 
       {detail ? (
@@ -352,7 +352,7 @@ export function NetworkCanvas({ agents, transfers, queuedCount, realtimeState, s
         <div className="transfer-legend" aria-label="Transfer legend"><span className="legend-chat">Message ribbons</span><span className="legend-file">Handoff packets</span><span className="legend-task">Task dispatch</span><span className="legend-done">Presence / completion</span></div>
         <PreviewTransfer agents={activeAgents} onPreview={onPreview} onCancel={cancelPreviewRun} />
       </div>
-      <p className="sr-only" aria-live="polite">{latest ? eventSummary(latest) : "No recent Realtime events"}</p>
+      <p className="sr-only" aria-live="polite">{latest ? eventSummary(latest) : "No realtime events received since this page opened"}</p>
       <style jsx>{`
         .sentinel-panel { min-width: 0; overflow: hidden; background: linear-gradient(160deg, #0e1824, #090d17); }
         .sentinel-panel .network-header { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px; padding-bottom: 14px; }
