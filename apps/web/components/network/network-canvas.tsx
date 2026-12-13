@@ -78,8 +78,32 @@ export function NetworkCanvas({ agents, transfers, queuedCount, realtimeState, s
   const bubbleEvents = useRef(new Map<string, Bubble>());
   const propsRef = useRef({ activeAgents, transfers, selectedAgentId, onSelectAgent });
   propsRef.current = { activeAgents, transfers, selectedAgentId, onSelectAgent };
-  const recentEventCount = useMemo(() => (transfers as readonly SceneTransfer[]).filter(isRealActivity).length, [transfers]);
-  const latest = useMemo(() => latestActivityFromHistory(transfers as readonly SceneTransfer[]), [transfers]);
+  // Session memory: transfer animations expire after ~2s, but the rail and
+  // telemetry describe everything received since this page opened. Without
+  // this, the card flips back to "no events yet" seconds after real
+  // activity arrived, contradicting the Activity stream beside it.
+  const [sessionLatest, setSessionLatest] = useState<SceneTransfer | null>(null);
+  const [sessionEventCount, setSessionEventCount] = useState(0);
+  const countedIds = useRef(new Set<string>());
+  useEffect(() => {
+    let fresh = 0;
+    let newest: SceneTransfer | null = null;
+    for (const item of transfers) {
+      const event = item as SceneTransfer;
+      if (!isRealActivity(event) || countedIds.current.has(event.id)) continue;
+      countedIds.current.add(event.id);
+      fresh += 1;
+      if (!newest || event.createdAt >= newest.createdAt) newest = event;
+    }
+    while (countedIds.current.size > MAX_REMEMBERED_EVENTS) countedIds.current.delete(countedIds.current.values().next().value!);
+    if (fresh) setSessionEventCount((count) => count + fresh);
+    if (newest) {
+      const candidate = newest;
+      setSessionLatest((current) => (!current || candidate.createdAt >= current.createdAt ? candidate : current));
+    }
+  }, [transfers]);
+  const recentEventCount = sessionEventCount;
+  const latest = sessionLatest ?? undefined;
   const latestTimestamp = useMemo(() => latest ? new Date(latest.createdAt).toISOString() : "", [latest]);
   const latestCue = latest ? moduleRef.current?.classifyVisualEvent(latest).cue ?? latest.kind : null;
 
@@ -266,7 +290,7 @@ export function NetworkCanvas({ agents, transfers, queuedCount, realtimeState, s
         </div>
         <div className="network-telemetry" aria-label="Network telemetry">
           <span><strong>{activeAgents.length}</strong> sentinels</span>
-          <span><strong>{recentEventCount}</strong> recent event{recentEventCount === 1 ? "" : "s"}</span>
+          <span><strong>{recentEventCount}</strong> event{recentEventCount === 1 ? "" : "s"} this session</span>
           <span><strong>{queuedCount}</strong> queued</span>
         </div>
       </header>
